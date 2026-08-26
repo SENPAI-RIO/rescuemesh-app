@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>RescueMesh Command Dashboard</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #0f1115; color: #e6e6e6; margin: 0; padding: 24px; }
+  h1 { font-size: 20px; margin-bottom: 4px; }
+  .sub { color: #888; font-size: 13px; margin-bottom: 20px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+  .card { background: #1a1d24; border-radius: 10px; padding: 16px; border-left: 5px solid #555; }
+  .card.CRITICAL { border-color: #ff4444; }
+  .card.HIGH { border-color: #ff9800; }
+  .card.MODERATE { border-color: #ffd600; }
+  .card.LOW { border-color: #4caf50; }
+  .badge { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 12px; font-weight: 600; }
+  .badge.CRITICAL { background: #ff4444; color: #fff; }
+  .badge.HIGH { background: #ff9800; color: #fff; }
+  .badge.MODERATE { background: #ffd600; color: #000; }
+  .badge.LOW { background: #4caf50; color: #fff; }
+  .score { font-size: 28px; font-weight: 700; margin: 6px 0; }
+  .meta { font-size: 13px; color: #aaa; line-height: 1.6; }
+  select { margin-top: 10px; background: #262a33; color: #fff; border: 1px solid #444; border-radius: 6px; padding: 6px; width: 100%; }
+  .empty { color: #666; padding: 40px; text-align: center; }
+</style>
+</head>
+<body>
+  <h1>🚨 RescueMesh Command Dashboard</h1>
+  <div class="sub">Live incident feed — connects via WebSocket, falls back to polling</div>
+  <div id="incidents" class="grid"></div>
+
+<script>
+const API_BASE = "";
+const incidentsById = {};
+
+function render() {
+  const container = document.getElementById("incidents");
+  const list = Object.values(incidentsById).sort((a, b) => b.priority_score - a.priority_score);
+  if (list.length === 0) {
+    container.innerHTML = '<div class="empty">No active incidents yet.</div>';
+    return;
+  }
+  container.innerHTML = list.map(inc => `
+    <div class="card ${inc.priority_label}">
+      <span class="badge ${inc.priority_label}">${inc.priority_label} — ${inc.priority_score}/100</span>
+      <div class="score">${inc.emergency_type.toUpperCase()}</div>
+      <div class="meta">
+        📍 ${inc.location_lat.toFixed(4)}, ${inc.location_lng.toFixed(4)}<br>
+        👥 ${inc.people_count} people affected<br>
+        📨 ${inc.report_count} independent report(s)<br>
+        Status: <strong>${inc.status}</strong>
+      </div>
+      <select onchange="updateStatus(${inc.id}, this.value)">
+        ${["SOS", "ASSIGNED", "EN_ROUTE", "RESCUED"].map(s =>
+          `<option value="${s}" ${s === inc.status ? "selected" : ""}>${s}</option>`
+        ).join("")}
+      </select>
+    </div>
+  `).join("");
+}
+
+async function loadIncidents() {
+  const res = await fetch(`${API_BASE}/incidents`);
+  const data = await res.json();
+  data.forEach(inc => incidentsById[inc.id] = inc);
+  render();
+}
+
+async function updateStatus(id, status) {
+  await fetch(`${API_BASE}/incidents/${id}/status`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status })
+  });
+}
+
+function connectWebSocket() {
+  const ws = new WebSocket(`ws://${location.host}/ws/dashboard`);
+  ws.onmessage = (event) => {
+    const inc = JSON.parse(event.data);
+    incidentsById[inc.id] = inc;
+    render();
+  };
+  ws.onclose = () => setTimeout(connectWebSocket, 2000); // auto-reconnect
+}
+
+loadIncidents();
+connectWebSocket();
+</script>
+</body>
+</html>
