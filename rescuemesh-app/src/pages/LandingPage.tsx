@@ -11,7 +11,7 @@ export default function LandingPage() {
     <div 
       className="relative w-full h-full flex flex-col justify-center items-center px-6 overflow-hidden bg-primary-dark"
       style={{
-        backgroundImage: 'url(/custom-bg.png)',
+        backgroundImage: 'url(${import.meta.env.BASE_URL}custom-bg.png)',
         backgroundSize: 'cover',
         backgroundPosition: 'center'
       }}
@@ -46,7 +46,7 @@ export default function LandingPage() {
         {/* Custom Logo (Falls back to icon if missing) */}
         <div className="w-44 h-44 mb-8 rounded-[2rem] bg-white flex justify-center items-center shadow-[0_8px_30px_rgba(0,0,0,0.2)] relative z-10 overflow-hidden border-4 border-white/40">
           <img 
-            src="/custom-logo.jpg" 
+            src={`${import.meta.env.BASE_URL}custom-logo.jpg`}
             alt="Logo" 
             className="w-full h-full object-cover object-center scale-[1.02]"
             onError={(e) => {
