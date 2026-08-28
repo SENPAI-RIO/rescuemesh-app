@@ -64,7 +64,7 @@ export default function HomePage() {
           <Menu className="w-6 h-6 text-primary-dark" />
         </button>
         <div className="flex items-center gap-2">
-          <img src="/custom-logo.jpg" alt="Logo" className="w-8 h-8 rounded-lg object-contain bg-white p-0.5 shadow-sm" />
+          <img src={`${import.meta.env.BASE_URL}custom-logo.jpg`} alt="Logo" className="w-8 h-8 rounded-lg object-contain bg-white p-0.5 shadow-sm" />
           <div className="font-heading font-extrabold text-2xl text-primary-dark tracking-tight">
             {t('app_name', 'RescueMesh')}
           </div>

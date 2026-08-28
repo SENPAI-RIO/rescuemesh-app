@@ -131,7 +131,7 @@ export default function ResponderDashboard() {
         
         <div className="flex flex-col items-center justify-center -mt-0.5">
           <div className="flex items-center gap-2">
-            <img src="/custom-logo.jpg" alt="Logo" className="w-7 h-7 rounded-lg object-contain bg-white p-0.5 shadow-sm" />
+            <img src={`${import.meta.env.BASE_URL}custom-logo.jpg`} alt="Logo" className="w-7 h-7 rounded-lg object-contain bg-white p-0.5 shadow-sm" />
             <div className="font-heading font-extrabold text-2xl text-primary-dark tracking-tight leading-none mt-1">
               RescueMesh
             </div>

@@ -11,7 +11,7 @@ export default function LandingPage() {
     <div 
       className="relative w-full h-full flex flex-col justify-center items-center px-6 overflow-hidden bg-primary-dark"
       style={{
-        backgroundImage: 'url(${import.meta.env.BASE_URL}custom-bg.png)',
+        backgroundImage: `url(${import.meta.env.BASE_URL}custom-bg.png)`,
         backgroundSize: 'cover',
         backgroundPosition: 'center'
       }}

@@ -40,10 +40,10 @@ export default function ProfilePage() {
         
         <div className="flex items-center gap-4 relative z-10">
           <div className="w-16 h-16 bg-primary-light/40 rounded-2xl flex items-center justify-center backdrop-blur-md border border-white/40 shadow-inner p-1.5">
-             <img src="/custom-logo.jpg" className="w-full h-full object-contain rounded-xl mix-blend-multiply" alt="Avatar" onError={(e) => e.currentTarget.style.display='none'} />
+             <img src={`${import.meta.env.BASE_URL}custom-logo.jpg`} className="w-full h-full object-contain rounded-xl mix-blend-multiply" alt="Avatar" onError={(e) => e.currentTarget.style.display='none'} />
           </div>
           <div className="flex flex-col">
-            <h1 className="font-heading font-extrabold text-2xl text-primary-dark leading-none">Devayan</h1>
+            <h1 className="font-heading font-extrabold text-2xl text-primary-dark leading-none">User</h1>
             <div className="flex items-center gap-1.5 mt-1.5">
               <div className="w-2 h-2 bg-[#5E9F58] rounded-full animate-pulse"></div>
               <span className="font-bold text-primary-dark text-xs">{t("mesh_node_active", "Mesh Node Active")}</span>
