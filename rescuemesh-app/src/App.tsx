@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { HashRouter, Routes, Route, useLocation } from 'react-router-dom';
 import LandingPage from './pages/LandingPage';
 import HomePage from './pages/HomePage';
 import NetworkPage from './pages/NetworkPage';
@@ -49,9 +49,9 @@ function AnimatedRoutes() {
 export default function App() {
   return (
     <div className="w-full h-full sm:max-w-md sm:mx-auto sm:border-x sm:border-primary-dark/20 sm:shadow-2xl bg-primary-light text-primary-dark relative">
-      <BrowserRouter>
+      <HashRouter>
         <AnimatedRoutes />
-      </BrowserRouter>
+      </HashRouter>
     </div>
   );
 }
