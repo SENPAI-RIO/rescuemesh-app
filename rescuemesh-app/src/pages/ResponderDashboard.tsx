@@ -57,6 +57,9 @@ export default function ResponderDashboard() {
           water_req: false,
           evac_req: true,
           shelter_req: false,
+          injured: false,
+          trapped: true,
+          vulnerable: false,
           info: 'Trapped on roof, water rising fast.',
           lat: 20.2975,
           lng: 85.8250,
@@ -65,7 +68,8 @@ export default function ResponderDashboard() {
           timestamp: Date.now() - 300000,
           ttl: 4,
           hop_count: 6,
-          delivery_state: 'GATEWAY_REACHED'
+          delivery_state: 'GATEWAY_REACHED',
+          state_version: 1
         },
         {
           id: 'SOS-84199',
@@ -77,6 +81,9 @@ export default function ResponderDashboard() {
           water_req: true,
           evac_req: true,
           shelter_req: false,
+          injured: true,
+          trapped: false,
+          vulnerable: false,
           info: 'Building collapsed, need supplies',
           lat: 20.2882,
           lng: 85.8111,
@@ -85,7 +92,8 @@ export default function ResponderDashboard() {
           timestamp: Date.now() - 600000,
           ttl: 9,
           hop_count: 1,
-          delivery_state: 'GATEWAY_REACHED'
+          delivery_state: 'GATEWAY_REACHED',
+          state_version: 1
         }
       ];
       

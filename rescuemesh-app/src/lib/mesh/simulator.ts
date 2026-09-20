@@ -41,6 +41,9 @@ export class SimulatorTransport implements MeshTransport {
           water_req: false,
           evac_req: false,
           shelter_req: false,
+          injured: false,
+          trapped: false,
+          vulnerable: false,
           info: 'Simulated packet from neighbor',
           lat: 20.29 + (Math.random() * 0.01 - 0.005),
           lng: 85.82 + (Math.random() * 0.01 - 0.005),
@@ -49,7 +52,8 @@ export class SimulatorTransport implements MeshTransport {
           timestamp: Date.now(),
           ttl: 8, // been hopped twice
           hop_count: 2,
-          delivery_state: 'RELAY_FOUND'
+          delivery_state: 'RELAY_FOUND',
+          state_version: 1
         };
         this.packetCallback(dummyPacket);
       }

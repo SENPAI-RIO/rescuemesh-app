@@ -1,11 +1,18 @@
 import type { EmergencyPacket } from '../types';
 import type { MeshTransport, MeshNode } from './types';
-import { getDeviceId } from '../sensors';
-import { updateActiveSOSState, getActiveSOS } from '../storage';
+import { getDeviceId, getBatteryLevel } from '../sensors';
+import { 
+  updateActiveSOSState, 
+  getActiveSOS, 
+  addSeenPacket, 
+  hasSeenPacket,
+  addToOfflineQueue,
+  removeFromOfflineQueue
+} from '../storage';
+import { NativeRescueMesh } from './native';
 
 class MeshEngine {
   private transports: MeshTransport[] = [];
-  private seenPackets = new Set<string>();
   private activeNodes = new Map<string, MeshNode>();
   
   // Listeners for UI
@@ -34,6 +41,9 @@ class MeshEngine {
     
     this.isRunning = true;
     this.log(`Mesh Engine started. Node ID: ${this.deviceId}`);
+
+    // Start background queue retry loop
+    this.processQueueLoop();
   }
 
   public async stop() {
@@ -46,11 +56,24 @@ class MeshEngine {
   }
 
   public async broadcast(packet: EmergencyPacket) {
-    // Prevent broadcasting our own packet forever (append state to allow state upgrades)
-    const hash = `${packet.id}_${packet.delivery_state}`;
-    this.seenPackets.add(hash);
+    // If we are broadcasting our own new SOS, sign it.
+    if (!packet.signature) {
+      try {
+        const toSign = JSON.stringify({
+          id: packet.id,
+          sender: packet.sender_id,
+          timestamp: packet.timestamp
+        });
+        const sig = await NativeRescueMesh.signData({ data: toSign });
+        packet.signature = sig.signature;
+      } catch (e) {
+        console.error('Failed to sign packet', e);
+      }
+    }
+
+    await addSeenPacket(packet.id, packet.state_version);
     
-    this.log(`Broadcasting packet [${packet.id}] (State: ${packet.delivery_state}, TTL: ${packet.ttl})`);
+    this.log(`Broadcasting packet [${packet.id}] (State: ${packet.delivery_state}, v${packet.state_version}, TTL: ${packet.ttl})`);
     
     let sent = false;
     for (const t of this.transports) {
@@ -58,45 +81,53 @@ class MeshEngine {
         sent = true;
       }
     }
+
+    if (!sent) {
+      // Offline queue
+      await addToOfflineQueue(packet);
+    } else {
+      await removeFromOfflineQueue(packet.id);
+    }
+
     return sent;
   }
 
   private async handleIncomingPacket(packet: EmergencyPacket) {
-    // Duplicate Prevention allowing state upgrades (Phase 4/7)
-    const hash = `${packet.id}_${packet.delivery_state}`;
-    if (this.seenPackets.has(hash)) {
-      this.log(`Discarding duplicate packet: ${packet.id} (State: ${packet.delivery_state})`);
+    // Persistent deduplication & state version tracking
+    if (await hasSeenPacket(packet.id, packet.state_version)) {
+      this.log(`Discarding duplicate/stale packet: ${packet.id} (State: ${packet.delivery_state} v${packet.state_version})`);
       return;
     }
 
-    this.seenPackets.add(hash);
-    this.log(`Received NEW packet: ${packet.id} from ${packet.sender_id} (State: ${packet.delivery_state})`);
+    await addSeenPacket(packet.id, packet.state_version);
+    this.log(`Received NEW packet: ${packet.id} from ${packet.sender_id} (State: ${packet.delivery_state} v${packet.state_version})`);
 
-    // If I am the sender of this packet, update my active SOS state!
+    // Reverse path ACK / my own packet
     const myActiveSos = await getActiveSOS();
     if (myActiveSos && myActiveSos.id === packet.id) {
-      // Prioritize TEAM_ASSIGNED over everything else
-      if (packet.delivery_state === 'TEAM_ASSIGNED' && myActiveSos.delivery_state !== 'TEAM_ASSIGNED') {
-         this.log('RESCUE TEAM ASSIGNED! Updating local SOS.');
-         await updateActiveSOSState('TEAM_ASSIGNED');
-      } else if (myActiveSos.delivery_state === 'SOS_CREATED') {
-         this.log('My SOS was relayed! State -> RELAY_FOUND');
-         await updateActiveSOSState('RELAY_FOUND');
+      if (packet.state_version > (myActiveSos.state_version || 0)) {
+         this.log(`SOS Update! State -> ${packet.delivery_state}`);
+         await updateActiveSOSState(packet.delivery_state, packet.state_version);
       }
-      return; // Do not relay my own packet back again
+      return; 
     }
 
-    // Phase 4: Automatic Relay & TTL Decrement
     if (packet.ttl <= 1) {
       this.log(`Packet ${packet.id} died (TTL reached 0).`);
       return;
+    }
+
+    // Battery-aware routing: skip relay if battery is very low and this isn't my own emergency
+    const myBattery = await getBatteryLevel();
+    if (myBattery !== null && myBattery < 15) {
+       this.log(`Skipping relay for ${packet.id} due to low battery (${myBattery}%)`);
+       return;
     }
 
     const relayedPacket: EmergencyPacket = {
       ...packet,
       ttl: packet.ttl - 1,
       hop_count: packet.hop_count + 1,
-      // If we are a gateway, we could change delivery state here, but for now we just relay
     };
 
     this.log(`Relaying packet ${packet.id} (New TTL: ${relayedPacket.ttl})`);
@@ -108,10 +139,27 @@ class MeshEngine {
     this.notifyNodeListeners();
   }
 
+  private async processQueueLoop() {
+    while (this.isRunning) {
+      await new Promise(r => setTimeout(r, 10000)); // Every 10s retry offline queue if we have nodes
+      if (!this.isRunning) break;
+      
+      const activeCount = this.getNodes().length;
+      if (activeCount > 0) {
+         // I am skipping actual import of getOfflineQueue in engine, wait, I need to add it to imports
+         const { getOfflineQueue } = await import('../storage');
+         const queue = await getOfflineQueue();
+         for (const pkt of queue) {
+            this.log(`Retrying offline packet ${pkt.id}`);
+            await this.broadcast(pkt);
+         }
+      }
+    }
+  }
+
   // --- UI Helpers ---
 
   public getNodes(): MeshNode[] {
-    // Cleanup nodes older than 30 seconds
     const now = Date.now();
     for (const [id, node] of this.activeNodes.entries()) {
       if (now - node.lastSeen > 30000) {

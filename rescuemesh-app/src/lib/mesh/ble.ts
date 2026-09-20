@@ -1,58 +1,44 @@
-import { BleClient } from '@capacitor-community/bluetooth-le';
+import { NativeRescueMesh } from './native';
 import type { EmergencyPacket } from '../types';
 import type { MeshTransport, MeshNode } from './types';
-
-// Use a custom service UUID for RescueMesh
-const MESH_SERVICE_UUID = 'c90c91bd-e1bd-4228-b0a7-68ab141158d6';
 
 export class BLETransport implements MeshTransport {
   public name = 'BLETransport';
   private packetCallback?: (packet: EmergencyPacket) => void;
   private nodeCallback?: (node: MeshNode) => void;
 
-  // Hack to use the packetCallback to avoid TS unused errors, 
-  // since we mock actual ble data transfer for the prototype.
-  protected _triggerDummyPacket() {
-    if (this.packetCallback) console.log('Dummy packet trigger');
-  }
+  private packetBuffer = new Map<string, { fragments: string[], received: number, total: number }>();
 
   async isAvailable() {
-    try {
-      await BleClient.initialize();
-      return true;
-    } catch (e) {
-      console.warn('BLE not available on this device', e);
-      return false;
-    }
+    return true; // We assume the native plugin handles its own availability/permissions
   }
 
   async start() {
     try {
-      await BleClient.initialize();
-      
-      // Request permissions if needed
-      // (in a full app, check permissions first)
-      
-      // Start scanning for other RescueMesh devices
-      await BleClient.requestLEScan(
-        { services: [MESH_SERVICE_UUID] },
-        (result) => {
-          if (this.nodeCallback) {
-            this.nodeCallback({
-              id: result.device.deviceId,
-              lastSeen: Date.now(),
-              rssi: result.rssi
-            });
+      await NativeRescueMesh.startBle();
+      console.log('BLETransport started Native BLE server & scanner');
+
+      await NativeRescueMesh.addListener('onNodeDiscovered', (event) => {
+        if (this.nodeCallback) {
+          this.nodeCallback({
+            id: event.id,
+            lastSeen: Date.now(),
+            rssi: event.rssi
+          });
+        }
+      });
+
+      await NativeRescueMesh.addListener('onPacketReceived', (event) => {
+        if (this.packetCallback) {
+          try {
+            const partial = JSON.parse(event.packet);
+            this.handleIncomingFragment(partial);
+          } catch (e) {
+            console.error('Failed to parse incoming BLE packet', e);
           }
         }
-      );
-      console.log('BLETransport started scanning');
-      
-      // NOTE: Advertising via BLE using Capacitor requires specific native plugins 
-      // (like cordova-plugin-ble-peripheral) which aren't in the standard client.
-      // For this prototype, we simulate the "broadcast" via GATT writes if connected,
-      // or we rely on the SimulatorTransport for the UI demonstration.
-      
+      });
+
     } catch (e) {
       console.error('BLETransport start failed', e);
     }
@@ -60,7 +46,7 @@ export class BLETransport implements MeshTransport {
 
   async stop() {
     try {
-      await BleClient.stopLEScan();
+      await NativeRescueMesh.stopBle();
       console.log('BLETransport stopped');
     } catch (e) {
       console.error('BLETransport stop failed', e);
@@ -68,11 +54,66 @@ export class BLETransport implements MeshTransport {
   }
 
   async broadcastPacket(packet: EmergencyPacket) {
-    // In a real native Android/iOS implementation, we would update the BLE Advertisement Payload 
-    // to include the packet (or a hash of it) or write to connected peers.
-    // Since this is a prototype constraint, we return false here so the Engine logs it but relies on Simulator.
-    console.log('BLETransport broadcasting packet (No-op in prototype without peripheral support):', packet.id);
-    return false;
+    try {
+      const packetStr = JSON.stringify(packet);
+      // Fragment packet if larger than a safe MTU (e.g. 500 bytes payload max)
+      const MAX_PAYLOAD = 450; 
+      if (packetStr.length <= MAX_PAYLOAD) {
+        await NativeRescueMesh.broadcastPacket({ packet: packetStr });
+      } else {
+        const total = Math.ceil(packetStr.length / MAX_PAYLOAD);
+        for (let i = 0; i < total; i++) {
+          const fragment = packetStr.slice(i * MAX_PAYLOAD, (i + 1) * MAX_PAYLOAD);
+          const fragPacket = {
+            id: packet.id,
+            fragment_index: i,
+            total_fragments: total,
+            data: fragment
+          };
+          await NativeRescueMesh.broadcastPacket({ packet: JSON.stringify(fragPacket) });
+          // small delay between fragments
+          await new Promise(r => setTimeout(r, 100));
+        }
+      }
+      return true;
+    } catch (e) {
+      console.error('BLETransport broadcast failed', e);
+      return false;
+    }
+  }
+
+  private handleIncomingFragment(frag: any) {
+    // If it's a full packet (no fragment_index), just send it up
+    if (frag.fragment_index === undefined) {
+      if (this.packetCallback) this.packetCallback(frag as EmergencyPacket);
+      return;
+    }
+
+    // Handle reassembly
+    const msgId = frag.id;
+    if (!this.packetBuffer.has(msgId)) {
+      this.packetBuffer.set(msgId, {
+        fragments: new Array(frag.total_fragments).fill(''),
+        received: 0,
+        total: frag.total_fragments
+      });
+    }
+
+    const state = this.packetBuffer.get(msgId)!;
+    if (!state.fragments[frag.fragment_index]) {
+      state.fragments[frag.fragment_index] = frag.data;
+      state.received++;
+      if (state.received === state.total) {
+        const fullStr = state.fragments.join('');
+        this.packetBuffer.delete(msgId);
+        try {
+          const fullPacket = JSON.parse(fullStr) as EmergencyPacket;
+          if (this.packetCallback) this.packetCallback(fullPacket);
+        } catch (e) {
+          console.error('Failed to parse reassembled packet', e);
+        }
+      }
+    }
   }
 
   onPacketReceived(callback: (packet: EmergencyPacket) => void) {

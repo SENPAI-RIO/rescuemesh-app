@@ -16,11 +16,18 @@ EMERGENCY_WEIGHTS = {
 
 
 def calculate_priority(emergency_type: str, people_count: int,
-                        medical_required: bool, battery_level: int) -> tuple[int, str]:
+                        medical_required: bool, battery_level: int,
+                        injured: bool, trapped: bool, vulnerable: bool) -> tuple[int, str]:
     score = EMERGENCY_WEIGHTS.get(emergency_type.lower(), 15)
     score += min(people_count * 5, 30)          # more people -> higher, capped
     if medical_required:
         score += 20
+    if injured:
+        score += 20
+    if trapped:
+        score += 25
+    if vulnerable:
+        score += 15
     if battery_level <= 15:                      # device may go offline soon
         score += 10
     score = min(score, 100)

@@ -83,15 +83,19 @@ export default function SOSPage() {
         water_req: reqWater,
         evac_req: reqEvac,
         shelter_req: reqShelter,
+        injured: injured,
+        trapped: trapped,
+        vulnerable: vulnerable,
         info: info,
         lat: location?.lat || null,
         lng: location?.lng || null,
         accuracy: location?.accuracy || null,
-        battery: battery?.level || null,
+        battery: battery?.level ? Math.round(battery.level * 100) : null,
         timestamp: Date.now(),
         ttl: 10,
         hop_count: 0,
-        delivery_state: 'SOS_CREATED'
+        delivery_state: 'SOS_CREATED',
+        state_version: 1
       };
 
       await saveActiveSOS(packet);

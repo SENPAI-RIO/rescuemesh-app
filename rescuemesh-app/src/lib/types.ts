@@ -22,6 +22,9 @@ export interface EmergencyPacket {
   water_req: boolean;
   evac_req: boolean;
   shelter_req: boolean;
+  injured: boolean;
+  trapped: boolean;
+  vulnerable: boolean;
   info: string; // User description
   
   // Sensor Data
@@ -37,4 +40,12 @@ export interface EmergencyPacket {
   
   // Local state tracking
   delivery_state: SOSDeliveryState;
+  state_version: number;
+  
+  // Cryptography
+  signature?: string;
+  
+  // Optional fragmentation info
+  fragment_index?: number;
+  total_fragments?: number;
 }

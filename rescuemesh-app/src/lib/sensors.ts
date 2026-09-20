@@ -51,6 +51,11 @@ export async function getBatteryStatus(): Promise<BatteryData | null> {
   }
 }
 
+export async function getBatteryLevel(): Promise<number | null> {
+  const status = await getBatteryStatus();
+  return status ? Math.round(status.level * 100) : null;
+}
+
 export async function getDeviceId(): Promise<string> {
   try {
     const info = await Device.getId();
